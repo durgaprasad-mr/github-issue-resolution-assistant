@@ -1,27 +1,66 @@
 # GitHub Issue Resolution Assistant
 
-IssueLens is a local, single-repository research prototype. Download or clone the repository and run the Flask server to use the app. Use Python 3.11–3.13. Run these commands from this folder:
+**IssueLens** finds related closed GitHub issues from a bug description or error message. When a matching discussion contains enough evidence, it shows an exact excerpt and links to the original comment.
 
-```sh
-python -m venv .venv
-# Activate on Windows PowerShell: .\.venv\Scripts\Activate.ps1
-# Activate on macOS/Linux: source .venv/bin/activate
-python -m pip install -r requirements.txt
-python app.py
+## Run IssueLens
+
+Install **Python 3.12** (3.11–3.13 are supported), then open a terminal in the folder containing `app.py` and `requirements.txt`.
+
+### Windows (PowerShell)
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
 ```
 
-Open http://127.0.0.1:5051. Choose Large file rejected for a plain-language query with a cited excerpt, or Invalid JSON to see what happens when the corpus lacks resolution evidence. Expand a result to see shared terms and the issue link. Select another retrieval method and search again. Stop with Ctrl+C.
+### macOS or Linux
 
-## Corpus and methods
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
+```
 
-The included sample.json contains eight public [Flask issues](https://github.com/pallets/flask/issues), with short curated search descriptions, titles and selected comment excerpts. For example [#6165](https://github.com/pallets/flask/issues/6165#issuecomment-5823580011) and [#6123](https://github.com/pallets/flask/issues/6123#issuecomment-5248665763). Missing evidence in this sample does not mean the full discussion lacks a solution. No keys or external inference required.
+Once the terminal says **Running on http://127.0.0.1:5051**, open [the local app](http://127.0.0.1:5051/) in a browser on that same computer. Keep the terminal open while you search. Press **Ctrl+C** to stop the server.
 
-`python collect.py pallets/flask --limit 15` fetches recent public closed issues from GitHub, excludes PRs, reuses unchanged records, and replaces corpus.json on success. Use another owner/repository if desired. Restart the app. Delete corpus.json to restore the curated demo. The script scans up to 20 pages and the first 500 comments per issue. Public API rate limits apply; if limited, wait before retrying. Do not redistribute collected data without checking rights. Treat issue content as untrusted; do not paste sensitive material or run suggested commands blindly.
+If the browser says the connection was refused, check whether the server started and read the first error in the terminal. If port 5051 is already in use, check whether another IssueLens instance is running. For a server running remotely, use that environment’s forwarded or hosted preview URL. The GitHub repository page contains the source files. Search runs in the Python server.
 
-`engine.py` compares TF-IDF, BM25, dense vectors, weighted hybrid and top-20 reranking by title overlap and TF-IDF. Retrieval uses issue titles, descriptions and available labels. Common wording for upload limits, timeouts and disconnects is expanded into shared search terms. The default dense model is latent semantic analysis, not a pretrained encoder. Optional neural embeddings: install `python -m pip install sentence-transformers`, then set `MINILM=1` in the environment before launching or evaluating (PowerShell: `$env:MINILM='1'`; bash: `export MINILM=1`). First use downloads all-MiniLM-L6-v2. This optional path requires additional memory and was not tested here.
+## Try a search
 
-Responses are extractive, not LLM-generated. The app searches candidate comments for resolution language, checks that the excerpt is present and links its exact comment ID. Only the top hit may yield a recommendation, subject to overlap, score and margin checks. These heuristics cannot verify truth, author expertise, version compatibility or completeness. Scores are not calibrated. POST /search takes JSON with q and mode (GET /info lists modes).
+| Example | What you should see |
+| --- | --- |
+| **Large file rejected** | A matching Flask discussion and a citation to the original comment about configuring Waitress |
+| **Invalid JSON** | Related discussions and a message that there is insufficient evidence for a fix |
 
-## Experiments
+Expand a result to see its matched terms and GitHub issue link. Change the retrieval method and run the query again to compare rankings.
 
-`python evaluate.py` runs eight hand-written smoke queries against the included snapshot, with a date cutoff. demo_results.txt contains the observed results. These examples reuse issue vocabulary and are too small and easy to support accuracy claims. For independent evaluation use `python evaluate.py corpus.json queries.json` with a JSON list of objects like `{"q":"...", "target":6165, "date":"2026-11-01", "answer":true}`. Target is the single relevant issue number; answer means a proposed resolution is supported. Supply ISO UTC cutoff dates, at least three earlier issues per query and independently labeled queries. Indexing excludes later closures and later updates when available. An up-to-date snapshot cannot fully reconstruct historical edits; archive dated snapshots for rigorous experiments. Citation hits measure target ID agreement, not factual correctness. Have reviewers independently assess excerpt relevance and solution quality before using results in a dissertation.
+![IssueLens results with a quoted GitHub comment and links to related issues](preview.png)
+
+## Search a different repository
+
+This example downloads up to 15 closed issues from Flask. Use the command for your platform from the app folder.
+
+**Windows (PowerShell)**
+
+```powershell
+.\.venv\Scripts\python.exe collect.py pallets/flask --limit 15
+```
+
+**macOS or Linux**
+
+```bash
+.venv/bin/python collect.py pallets/flask --limit 15
+```
+
+Replace `pallets/flask` with the public `owner/repository` you want to search. The collector skips pull requests and writes `corpus.json`. Restart the server to load it. Remove `corpus.json` to return to the eight curated Flask issues in `sample.json`. The built-in demo works without GitHub API credentials. Live collection is subject to GitHub’s rate limits.
+
+## How it works
+
+IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search, and hybrid reranking. It expands common wording for upload limits, timeouts, and disconnects. A recommendation requires a strong match and an eligible excerpt from the discussion. Check the cited comment and version details before applying a suggestion.
+
+The dense mode uses local LSA by default. To try MiniLM, install `sentence-transformers` into the same virtual environment and set `MINILM=1` before starting the server. The optional model downloads on first use.
+
+## Evaluate
+
+Run `evaluate.py` with the virtual environment’s Python to reproduce the eight curated demo queries in [demo_results.txt](demo_results.txt). For independent evaluation, run `evaluate.py corpus.json queries.json` with a JSON array of cases. Each case has `q` (query), `target` (relevant issue number), `date` (ISO UTC cutoff), and `answer` (whether a proposed resolution is supported). Include at least three eligible earlier issues per case. The demo metrics measure ranking and answer-or-abstain behavior on a small curated snapshot.

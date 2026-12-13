@@ -8,7 +8,7 @@ async function init() {
   $("go").disabled = true;
   let info;
   try {
-    const response = await fetch("/info");
+    const response = await fetch("info");
     if (!response.ok) throw Error();
     info = await response.json();
   } catch {
@@ -49,7 +49,7 @@ document.querySelector("form").onsubmit = async (e) => {
   let mode = $("mode").value;
   $("results").textContent = "Ranking discussions…";
   try {
-    let response = await fetch("/search", {
+    let response = await fetch("search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ q: $("q").value, mode }),
