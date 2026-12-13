@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>GitHub Issue Resolution Assistant</title
+  ><link rel="stylesheet" href="/static/style.css" />
+  <body>
+    <header>
+      <nav>
+        <svg viewBox="0 0 36 36" width="36" height="36">
+          <rect width="36" height="36" rx="11" fill="#5141bd" />
+          <g fill="none" stroke="white" stroke-width="2.5">
+            <circle cx="16" cy="16" r="8.5" />
+            <path d="M22 22l7 7M12 16l3 3 5-6" />
+          </g></svg
+        ><b>IssueLens</b><span class="grow"></span
+        ><small id="meta">Loading index…</small>
+      </nav>
+    </header>
+    <main>
+      <h1>GitHub Issue Resolution Assistant</h1>
+      <p>
+        Describe your bug to find related discussions and check what worked.
+      </p>
+      <form>
+        <textarea
+          id="q"
+          required
+          minlength="2"
+          maxlength="6000"
+          aria-label="Issue description"
+          placeholder="Paste a title, error message, or stack trace…"
+        ></textarea>
+        <div class="row">
+          <select id="mode" aria-label="Retrieval method"></select
+          ><span class="grow"></span
+          ><button id="go">Search issues &nbsp; →</button>
+        </div>
+      </form>
+      <div id="examples" class="row"><small>Try an example</small></div>
+      <div id="results" aria-live="polite"></div>
+      <footer>
+        Local search · Do not paste secrets. Verify any advice against your
+        version before using it.
+      </footer>
+    </main>
+    <script src="/static/ui.js"></script>
+  </body>
+</html>

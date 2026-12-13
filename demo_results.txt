@@ -1,0 +1,6 @@
+method | R@1 | R@5 | MRR@5 | nDCG@5 | answer/abstain accuracy | expected issue citation hits / answers
+Reranked hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4/4
+Hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4/4
+Dense | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4/4
+BM25 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4/4
+TF-IDF | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4/4

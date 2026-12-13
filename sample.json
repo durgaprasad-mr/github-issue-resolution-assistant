@@ -1,0 +1,90 @@
+[
+  {
+    "repo": "pallets/flask",
+    "number": 6172,
+    "title": "3.2: update_template_context is missing from the subclass shim",
+    "body": "Flask subclass update_template_context missing method",
+    "closed": "2026-10-18T19:03:12Z",
+    "comments": []
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6165,
+    "title": "update docs for `MAX_CONTENT_LENGTH`",
+    "body": "Waitress HTTP request size limit MAX_CONTENT_LENGTH server configuration",
+    "closed": "2026-09-24T22:56:18Z",
+    "comments": [
+      {
+        "id": 5823580011,
+        "text": "That has nothing to do with Flask, you need to configure Waitress, or the HTTP server in front of Waitress.",
+        "date": "2026-09-24T22:56:53Z"
+      }
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6123,
+    "title": "`stream_with_context`: abandoned generator leaves the app context current on the worker thread; later requests skip `teardown_appcontext`",
+    "body": "Streaming response body iterator client disconnect context generator worker thread",
+    "closed": "2026-08-11T15:44:33Z",
+    "comments": [
+      {
+        "id": 5248665763,
+        "text": "If you call `body.close()` in the worker (not in some other thread) it works fine.",
+        "date": "2026-08-11T04:45:45Z"
+      }
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6120,
+    "title": "Update tests for Werkzeug deprecated header parsing helpers",
+    "body": "DeprecationWarning parse_cache_control_header parse_set_header tests",
+    "closed": "2026-08-05T20:19:35Z",
+    "comments": [
+      {
+        "id": 5196895811,
+        "text": "The fix is to wait for the next Werkzeug and Flask versions to be released.",
+        "date": "2026-08-05T20:20:09Z"
+      }
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6114,
+    "title": "jsonify emits NaN and Infinity, which are not valid JSON",
+    "body": "allow_nan JSON serialization invalid numbers",
+    "closed": "2026-08-01T13:44:56Z",
+    "comments": []
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6093,
+    "title": "IPv6 addresses parsed incorrectly because of `.partition(\":\")`?",
+    "body": "IPv6 address parsing colon",
+    "closed": "2026-08-11T19:48:42Z",
+    "comments": []
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6092,
+    "title": "test_bad_environ_raises_bad_request fails with Werkzeug>=3.1.7",
+    "body": "Host validation failure test_bad_environ_raises_bad_request",
+    "closed": "2026-07-12T19:38:17Z",
+    "comments": [
+      {
+        "id": 4952497033,
+        "text": "Because how hosts are validated changed. It's fixed in main and doesn't affect anything.",
+        "date": "2026-07-12T19:38:40Z"
+      }
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "number": 6071,
+    "title": "Tests fail with pytest 9.1: _pytest.monkeypatch.notset removed",
+    "body": "monkeypatch fixture environment variable tests fail",
+    "closed": "2026-07-30T17:05:18Z",
+    "comments": []
+  }
+]
