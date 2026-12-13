@@ -1,16 +1,11 @@
 # GitHub Issue Resolution Assistant
 
-![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-Backend-20252B?style=flat-square&logo=flask&logoColor=white)
-![GitHub REST API](https://img.shields.io/badge/GitHub-REST%20API-333D4B?style=flat-square&logo=github&logoColor=white)
-![Hybrid retrieval](https://img.shields.io/badge/Search-Hybrid%20retrieval-6842C2?style=flat-square)
-![Source comment citations](https://img.shields.io/badge/Evidence-Comment%20citations-007F73?style=flat-square)
-
 **IssueLens** finds related closed GitHub issues from a bug description or error message. When a matching discussion contains enough evidence, it shows an exact excerpt and links to the original comment.
 
-[Quick start](#run-issuelens) · [Try a search](#try-a-search) · [Load your own corpus](#search-a-different-repository) · [Evaluation](#evaluate)
-
-<a href="preview.png"><img src="preview.png" alt="IssueLens results with a quoted GitHub comment and links to related issues" width="840"></a>
+![Platform macOS](https://img.shields.io/badge/platform-macOS-black?style=flat)
+![Platform Windows](https://img.shields.io/badge/platform-Windows-0078D4?style=flat)
+![Platform Linux](https://img.shields.io/badge/platform-Linux-555555?style=flat)
+![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20to%203.13-0078D4?style=flat)
 
 ## Run IssueLens
 
@@ -44,6 +39,8 @@ If the browser says the connection was refused, check whether the server started
 | **Invalid JSON** | Related discussions and a message that there is insufficient evidence for a fix |
 
 Expand a result to see its matched terms and GitHub issue link. Change the retrieval method and run the query again to compare rankings.
+
+![IssueLens results with a quoted GitHub comment and links to related issues](preview.png)
 
 ## Search a different repository
 
