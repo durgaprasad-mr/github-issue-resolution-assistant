@@ -9,6 +9,11 @@ if __name__ == "__main__":
             6165,
             True,
         ),
+        (
+            "My file is refused because it is too big. Where can I raise the maximum allowed upload?",
+            6165,
+            True,
+        ),
         ("streaming response context client disconnect generator", 6123, True),
         ("jsonify emits invalid JSON NaN", 6114, False),
         ("pytest monkeypatch notset removed", 6071, False),

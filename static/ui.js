@@ -5,10 +5,20 @@ const $ = (id) => document.getElementById(id),
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
 async function init() {
-  let info = await (await fetch("/info")).json();
+  $("go").disabled = true;
+  let info;
+  try {
+    const response = await fetch("/info");
+    if (!response.ok) throw Error();
+    info = await response.json();
+  } catch {
+    $("meta").textContent = "Index unavailable. Check that the local server is running, then reload.";
+    return;
+  }
   $("meta").textContent =
     `${info.repo}  ·  ${info.count} closed issues  ·  ${info.model}`;
   info.modes.forEach((m) => $("mode").add(new Option(m, m)));
+  $("go").disabled = false;
   if (info.repo !== "pallets/flask") {
     $("examples").remove();
     return;
@@ -16,6 +26,8 @@ async function init() {
   for (let [title, q] of Object.entries({
     "Upload limit":
       "Where do I configure MAX_CONTENT_LENGTH for Waitress HTTP requests?",
+    "Large file rejected":
+      "My file is refused because it is too big. Where can I raise the maximum allowed upload?",
     "Streaming context":
       "Flask streaming generator leaves context after client disconnect",
     "Invalid JSON": "jsonify emits invalid JSON for NaN and Infinity",
@@ -32,6 +44,7 @@ async function init() {
 init();
 document.querySelector("form").onsubmit = async (e) => {
   e.preventDefault();
+  if ($("go").disabled) return;
   $("go").disabled = true;
   let mode = $("mode").value;
   $("results").textContent = "Ranking discussions…";
@@ -53,7 +66,7 @@ document.querySelector("form").onsubmit = async (e) => {
       matches
         .map(
           (r) =>
-            `<details><summary>${esc(r.title)}<small>${esc(r.id)} · Closed ${r.closed} · Score ${r.score.toFixed(3)}</small></summary><p>${esc(r.excerpt)}</p><small>Shared terms: ${esc(r.words.join(", ") || "none")}</small><p><a href="${esc(r.url)}" target="_blank" rel="noopener">View issue ↗</a> ${r.proof ? ` · <a target="_blank" rel="noopener" href="${esc(r.proof.url)}">Possible resolution ↗</a>` : ""}</p></details>`,
+            `<details><summary>${esc(r.title)}<small>${esc(r.id)} · Closed ${esc(r.closed)} · Score ${r.score.toFixed(3)}</small></summary><p>${esc(r.excerpt)}</p><small>Matched search terms: ${esc(r.words.join(", ") || "none")}</small><p><a href="${esc(r.url)}" target="_blank" rel="noopener">View issue ↗</a> ${r.proof ? ` · <a target="_blank" rel="noopener" href="${esc(r.proof.url)}">Possible resolution ↗</a>` : ""}</p></details>`,
         )
         .join("");
   } catch {

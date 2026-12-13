@@ -11,7 +11,7 @@
     "repo": "pallets/flask",
     "number": 6165,
     "title": "update docs for `MAX_CONTENT_LENGTH`",
-    "body": "Waitress HTTP request size limit MAX_CONTENT_LENGTH server configuration",
+    "body": "Large file uploads are refused when the HTTP request body exceeds the size limit. Flask MAX_CONTENT_LENGTH and the Waitress HTTP server have separate limits and configuration.",
     "closed": "2026-09-24T22:56:18Z",
     "comments": [
       {

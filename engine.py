@@ -9,6 +9,12 @@ from rank_bm25 import BM25Okapi
 
 ROOT = Path(__file__).parent
 MODES = ["Reranked hybrid", "Hybrid", "Dense", "BM25", "TF-IDF"]
+SEARCH_CONCEPTS = (
+    (r"\b(?:uploads?|uploading|request body|payload|file size)\b", "upload"),
+    (r"\b(?:too (?:big|large)|size (?:cap|limit)|maximum (?:upload|allowed|file)|max_content_length|413)\b", "size limit"),
+    (r"\b(?:hangs?|stalls?|times? out|timed out|timeouts?)\b", "timeout"),
+    (r"\b(?:disconnect(?:s|ed|ion)?|connection (?:closed|dropped)|client went away)\b", "disconnect"),
+)
 
 
 def load():
@@ -24,6 +30,14 @@ def tokens(text):
         for w in re.findall(r"[a-z0-9_]+", text.lower())
         if len(w) > 1 and w not in ENGLISH_STOP_WORDS
     ]
+
+
+def search_text(text):
+    concepts = [
+        terms for pattern, terms in SEARCH_CONCEPTS
+        if re.search(pattern, text, re.IGNORECASE)
+    ]
+    return " ".join([text, *concepts])
 
 
 @lru_cache(maxsize=1)
@@ -60,7 +74,11 @@ def evidence(row, cutoff):
 class Index:
     def __init__(self, items):
         self.items = items
-        texts = [x["title"] + " " + x["body"] for x in items]
+        raw_texts = [
+            " ".join([item["title"], item["body"], *item.get("labels", [])])
+            for item in items
+        ]
+        texts = [search_text(text) for text in raw_texts]
         self.words = [tokens(t) for t in texts]
         self.bm = BM25Okapi(self.words)
         self.tf = TfidfVectorizer(
@@ -70,7 +88,7 @@ class Index:
         self.neural = os.getenv("MINILM") == "1"
         if self.neural:
             self.name = "MiniLM"
-            self.D = encoder().encode(texts, normalize_embeddings=True)
+            self.D = encoder().encode(raw_texts, normalize_embeddings=True)
         else:
             self.name = "Local LSA"
             self.svd = TruncatedSVD(
@@ -80,8 +98,9 @@ class Index:
             self.D = normalize(self.svd.fit_transform(self.X))
 
     def search(self, q, mode=MODES[0], cutoff="9999"):
-        words = set(tokens(q))
-        vector = self.tf.transform([q])
+        expanded = search_text(q)
+        words = set(tokens(expanded))
+        vector = self.tf.transform([expanded])
         tf = (self.X @ vector.T).toarray().ravel()
         dense = (
             self.D
