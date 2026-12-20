@@ -2,9 +2,22 @@
 
 **Paste a bug description or error message. IssueLens finds the related closed GitHub issues — and shows the exact comment that solved it, with a link to the original discussion.**
 
-No more scrolling through hundreds of closed issues hoping someone hit your bug before. When a matching discussion contains enough evidence, IssueLens quotes the relevant excerpt and cites it. When it doesn't, it says so instead of guessing.
+## What is this project, in simple words?
 
-![IssueLens results with a quoted GitHub comment and links to related issues](preview.png)
+When you hit a bug, someone has probably hit the same bug before and discussed it in a GitHub issue. The problem is finding that discussion among hundreds of closed issues.
+
+IssueLens does that search for you:
+
+1. You paste your error message, bug description, or stack trace.
+2. IssueLens searches closed issues — either **live from GitHub right now** for any public repository, or from a local collection you downloaded earlier.
+3. It ranks the closest matches and, when a discussion contains a clear fix or workaround, it **quotes the exact comment** and links to it so you can verify it yourself.
+4. If the evidence is weak, it honestly says **"not enough evidence"** instead of inventing an answer.
+
+No more scrolling through hundreds of closed issues hoping someone hit your bug before.
+
+![IssueLens realtime live search against psf/requests, showing a suggested next step with a quoted comment](live-search.png)
+
+*Realtime live search: querying `psf/requests` on GitHub right now, with a cited comment and a confidence score.*
 
 ![Platform macOS](https://img.shields.io/badge/platform-macOS-black?style=flat)
 ![Platform Windows](https://img.shields.io/badge/platform-Windows-0078D4?style=flat)
@@ -103,6 +116,30 @@ Replace `pallets/flask` with the public `owner/repository` you want to search. Y
 
 ## How it works
 
+```text
+Your bug / error / stack trace
+        │
+        ▼
+Normalize ── strip paths, line numbers, addresses; keep exception names,
+        │    error codes (401/403/413/429…) and dotted identifiers
+        ▼
+Expand ───── add synonyms for common failure modes (upload limits,
+        │    timeouts, auth, OOM, CORS, rate limits, SSL, locks…)
+        ▼
+Retrieve ─── BM25 + TF-IDF + dense (LSA or MiniLM) search over closed
+        │    issues, fused with reciprocal-rank fusion
+        ▼
+Rerank ───── title, label and error-code boosts on the top candidates
+        │
+        ▼
+Evidence ─── look for a clear fix/workaround comment; quote it exactly
+        │    and link to the original, or abstain if evidence is weak
+        ▼
+Answer ───── ranked discussions + confidence score + cited excerpt
+```
+
+In **live mode** the issues and comments are fetched from GitHub's Search API at query time (cached for 60 seconds). In **local mode** they come from `corpus.json` collected earlier, and the server reloads that file automatically whenever it changes — no restart needed.
+
 IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search (reciprocal-rank fusion of BM25, TF-IDF and dense scores), and hybrid reranking with title, label and error-code boosts. Queries are normalized (stack-trace noise stripped) and expanded for common failure modes: upload limits, timeouts, disconnects, auth/permission errors, OOM, CORS, rate limits, import errors, SSL and database locks. Every search returns a calibrated confidence score alongside the ranking. A recommendation requires a strong match and an eligible excerpt from the discussion. Check the cited comment and version details before applying a suggestion.
 
 The dense mode uses local LSA by default. To try MiniLM, install `sentence-transformers` into the same virtual environment and set `MINILM=1` before starting the server. The optional model downloads on first use.
@@ -113,7 +150,16 @@ Run `evaluate.py` with the virtual environment’s Python to reproduce the eight
 
 ## Contributing
 
-Issues and pull requests are welcome — especially new retrieval methods, evaluation cases, and support for collecting from more sources. If IssueLens saved you a long scroll through closed issues, a star helps other developers find it.
+Contributions are welcome — code, evaluation cases, documentation, and bug reports all help. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, how to run the tests and evaluation, and what a good pull request looks like.
+
+Good places to start:
+
+- Add a retrieval method or improve the reranking boosts in `engine.py`
+- Add evaluation cases in `evaluate.py` format so ranking quality is measurable
+- Improve live search (more sources, better caching, pagination)
+- Fix a bug — please include the query and repository that reproduce it
+
+If IssueLens saved you a long scroll through closed issues, a star helps other developers find it.
 
 ## License
 
