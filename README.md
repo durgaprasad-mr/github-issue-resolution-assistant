@@ -7,9 +7,6 @@
 ![Platform Linux](https://img.shields.io/badge/platform-Linux-555555?style=flat)
 ![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20to%203.13-0078D4?style=flat)
 ![License MIT](https://img.shields.io/badge/license-MIT-green?style=flat)
-![GitHub stars](https://img.shields.io/github/stars/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
-![GitHub issues](https://img.shields.io/github/issues/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
-![Last commit](https://img.shields.io/github/last-commit/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
 
 ## What is this project, in simple words?
 
