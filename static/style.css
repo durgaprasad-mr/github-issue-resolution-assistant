@@ -169,3 +169,11 @@ footer {
     gap: 5px;
   }
 }
+
+#repo {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #ccc;
+  border-radius: 0.6rem;
+  font: inherit;
+}

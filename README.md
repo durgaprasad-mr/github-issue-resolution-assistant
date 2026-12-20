@@ -11,13 +11,18 @@ No more scrolling through hundreds of closed issues hoping someone hit your bug 
 ![Platform Linux](https://img.shields.io/badge/platform-Linux-555555?style=flat)
 ![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20to%203.13-0078D4?style=flat)
 ![License MIT](https://img.shields.io/badge/license-MIT-green?style=flat)
+![GitHub stars](https://img.shields.io/github/stars/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
+![GitHub issues](https://img.shields.io/github/issues/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
+![Last commit](https://img.shields.io/github/last-commit/durgaprasad-mr/github-issue-resolution-assistant?style=flat)
 
 ## Why IssueLens
 
 - **Evidence, not guesses** — every recommendation quotes an exact excerpt and links to the original GitHub comment.
 - **Abstains when unsure** — if no discussion has enough evidence, it tells you instead of inventing a fix.
 - **Five retrieval methods** — TF-IDF, BM25, dense LSA, hybrid search, and hybrid reranking; compare rankings side by side.
-- **Any public repository** — collect closed issues from any `owner/repository` and search them locally.
+- **Realtime live search** — type any public `owner/repository` in the UI and IssueLens queries GitHub's Search API *now*, pulls the matching closed issues and their comments, and ranks them on the spot. No pre-collection needed.
+- **Any public repository** — or collect closed issues from one or more repositories into a local corpus; the running server reloads it automatically when it changes.
+- **Stack-trace aware** — paths, line numbers and addresses are stripped; exception names, error codes (401/403/413/429…) and dotted identifiers are boosted.
 - **Runs fully local** — the built-in demo needs no GitHub API credentials and no API keys.
 
 ## Quick start
@@ -60,6 +65,24 @@ If the browser says the connection was refused, check whether the server started
 
 Expand a result to see its matched terms and GitHub issue link. Change the retrieval method and run the query again to compare rankings.
 
+## Realtime live search
+
+In the web UI, fill in **Live repo** with any public `owner/repository` (for example `pallets/flask`) and search as usual. IssueLens queries GitHub in realtime, fetches the most relevant closed issues plus their comments, and ranks them with the same hybrid engine — including cited evidence and an honest abstention when the evidence is weak.
+
+Set `GITHUB_TOKEN` in the environment for a much higher GitHub API rate limit:
+
+```bash
+export GITHUB_TOKEN=ghp_your_token_here
+.venv/bin/python app.py
+```
+
+## Docker
+
+```bash
+docker build -t issuelens .
+docker run -p 5051:5051 -e GITHUB_TOKEN=$GITHUB_TOKEN issuelens
+```
+
 ## Search a different repository
 
 This example downloads up to 15 closed issues from Flask. Use the command for your platform from the app folder.
@@ -76,11 +99,11 @@ This example downloads up to 15 closed issues from Flask. Use the command for yo
 .venv/bin/python collect.py pallets/flask --limit 15
 ```
 
-Replace `pallets/flask` with the public `owner/repository` you want to search. The collector skips pull requests and writes `corpus.json`. Restart the server to load it. Remove `corpus.json` to return to the eight curated Flask issues in `sample.json`. The built-in demo works without GitHub API credentials. Live collection is subject to GitHub’s rate limits.
+Replace `pallets/flask` with the public `owner/repository` you want to search. You can pass several repositories at once, choose `--state closed|open|all`, and limit to recently updated issues with `--since 2026-01-01T00:00:00Z`. Re-running is incremental: unchanged issues reuse their cached comments. The collector skips pull requests and writes `corpus.json`; the running server reloads it automatically, no restart needed. Remove `corpus.json` to return to the eight curated Flask issues in `sample.json`. The built-in demo works without GitHub API credentials; set `GITHUB_TOKEN` for higher rate limits.
 
 ## How it works
 
-IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search, and hybrid reranking. It expands common wording for upload limits, timeouts, and disconnects. A recommendation requires a strong match and an eligible excerpt from the discussion. Check the cited comment and version details before applying a suggestion.
+IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search (reciprocal-rank fusion of BM25, TF-IDF and dense scores), and hybrid reranking with title, label and error-code boosts. Queries are normalized (stack-trace noise stripped) and expanded for common failure modes: upload limits, timeouts, disconnects, auth/permission errors, OOM, CORS, rate limits, import errors, SSL and database locks. Every search returns a calibrated confidence score alongside the ranking. A recommendation requires a strong match and an eligible excerpt from the discussion. Check the cited comment and version details before applying a suggestion.
 
 The dense mode uses local LSA by default. To try MiniLM, install `sentence-transformers` into the same virtual environment and set `MINILM=1` before starting the server. The optional model downloads on first use.
 

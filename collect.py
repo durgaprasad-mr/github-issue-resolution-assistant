@@ -1,82 +1,78 @@
-"""Fetch public issues only. No credentials required."""
+"""Collect closed (or open) issues from one or more public repositories.
 
-import re, time, argparse, json, requests
+Set GITHUB_TOKEN for a much higher API rate limit. Re-running is incremental:
+issues whose `updated_at` has not changed reuse their cached comments.
+"""
+
+import argparse
+import json
+import re
+
 from engine import ROOT
+from github_api import GitHubClient
 
 
-def get(path, **params):
-    for attempt in range(4):
-        r = requests.get(
-            "https://api.github.com/repos/" + path, params=params, timeout=25
-        )
-        if r.status_code not in (429, 502, 503, 504):
-            break
-        time.sleep(2**attempt)
-    r.raise_for_status()
-    return r.json()
-
-
-def collect(repo, limit):
+def collect(repos, limit, state="closed", since=None, client=None):
+    client = client or GitHubClient()
     dest = ROOT / "corpus.json"
     existing = json.loads(dest.read_text(encoding="utf8")) if dest.exists() else []
-    cache = {x["number"]: x for x in existing if x["repo"] == repo}
+    cache = {(x["repo"], x["number"]): x for x in existing}
     out = []
-    for page in range(1, 21):
-        batch = get(
-            repo + "/issues",
-            state="closed",
-            sort="updated",
-            direction="desc",
-            per_page=50,
-            page=page,
-        )
-        if not batch:
-            break
-        for item in batch:
+    for repo in repos:
+        count = 0
+        params = dict(state=state, sort="updated", direction="desc")
+        if since:
+            params["since"] = since
+        for item in client.paginate(f"repos/{repo}/issues", max_pages=50, **params):
             if "pull_request" in item:
                 continue
             n = item["number"]
-            row = cache.get(n)
-            if not row or row["updated"] != item["updated_at"]:
+            row = cache.get((repo, n))
+            if not row or row.get("updated") != item["updated_at"]:
                 comments = []
-                for p in range(1, min(5, (item["comments"] + 99) // 100) + 1):
-                    chunk = get(f"{repo}/issues/{n}/comments", per_page=100, page=p)
-                    comments.extend(
-                        dict(
-                            text=(x["body"] or "")[:5000],
-                            id=x["id"],
-                            date=x["updated_at"],
+                if item.get("comments"):
+                    for c in client.paginate(
+                        f"repos/{repo}/issues/{n}/comments", max_pages=20
+                    ):
+                        comments.append(
+                            dict(
+                                text=(c.get("body") or "")[:5000],
+                                id=c["id"],
+                                date=c.get("updated_at") or "",
+                            )
                         )
-                        for x in chunk
-                    )
                 row = dict(
                     repo=repo,
                     number=n,
                     title=item["title"],
-                    body=(item["body"] or "")[:6000],
-                    closed=item["closed_at"],
-                    updated=item["updated_at"],
+                    body=(item.get("body") or "")[:6000],
+                    closed=item.get("closed_at") or item.get("updated_at") or "",
+                    updated=item.get("updated_at") or "",
+                    state=item.get("state", state),
                     comments=comments,
-                    labels=[l["name"] for l in item["labels"]],
+                    labels=[l["name"] for l in item.get("labels", [])],
                 )
             out.append(row)
-            if len(out) >= limit:
+            count += 1
+            if count >= limit:
                 break
-        if len(out) >= limit:
-            break
     if len(out) < 3:
         raise ValueError("Need at least three issues; old index retained")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, indent=2), encoding="utf8")
     tmp.replace(dest)
-    print("Saved", len(out), "issues. Restart app.py.")
+    print(f"Saved {len(out)} issues from {len(repos)} repo(s). "
+          "The running server reloads the corpus automatically.")
+    return out
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("repository")
-    p.add_argument("--limit", type=int, default=15)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("repository", nargs="+", help="owner/project [owner/project ...]")
+    p.add_argument("--limit", type=int, default=100, help="issues per repository")
+    p.add_argument("--state", choices=["closed", "open", "all"], default="closed")
+    p.add_argument("--since", help="only issues updated at/after this ISO timestamp")
     a = p.parse_args()
-    if not re.fullmatch(r"[\w-]+/[\w.-]+", a.repository) or a.limit < 3:
+    if any(not re.fullmatch(r"[\w-]+/[\w.-]+", r) for r in a.repository) or a.limit < 3:
         p.error("Use owner/project and --limit >= 3")
-    collect(a.repository, a.limit)
+    collect(a.repository, a.limit, state=a.state, since=a.since)

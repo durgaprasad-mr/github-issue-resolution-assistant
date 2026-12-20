@@ -49,20 +49,22 @@ document.querySelector("form").onsubmit = async (e) => {
   let mode = $("mode").value;
   $("results").textContent = "Ranking discussions…";
   try {
-    let response = await fetch("search", {
+    let repo = $("repo").value.trim();
+    let response = await fetch(repo ? "live-search" : "search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q: $("q").value, mode }),
+      body: JSON.stringify({ q: $("q").value, mode, repo }),
     });
-    if (!response.ok) throw Error();
-    let { matches, supported } = await response.json();
+    let data = await response.json();
+    if (!response.ok) throw Error(data.error || "Search failed");
+    let { matches, supported, confidence, source } = data;
     let top = matches[0],
       out = supported
         ? `<section><b>Suggested next step · ${esc(top.id)}</b><blockquote>“${esc(top.proof.quote)}”</blockquote><a target="_blank" rel="noopener" href="${esc(top.proof.url)}">Read the original comment ↗</a> <small> · Exact excerpt, not a verified fix</small></section>`
         : `<section class="weak"><b>Not enough evidence for a fix</b><p>${matches.length ? "The closest discussion lacks clear resolution evidence or a strong enough match." : "No close matches in this collection. Try including a specific error or function name."}</p></section>`;
     $("results").innerHTML =
       out +
-      `<h2>Related discussions <small> · ${mode} · ranking scores, not probabilities</small></h2>` +
+      `<h2>Related discussions <small> · ${mode}${source === "live" ? " · live from GitHub" : ""} · confidence ${Math.round((confidence || 0) * 100)}%</small></h2>` +
       matches
         .map(
           (r) =>
@@ -71,7 +73,7 @@ document.querySelector("form").onsubmit = async (e) => {
         .join("");
   } catch {
     $("results").textContent =
-      "Search failed. Check the local server and enter at least two characters.";
+      "Search failed. " + (e.message && e.message !== "Search failed" ? e.message : "Check the local server and enter at least two characters.");
   } finally {
     $("go").disabled = false;
   }
