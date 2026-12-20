@@ -1,11 +1,31 @@
-# GitHub Issue Resolution Assistant
+# IssueLens — GitHub Issue Resolution Assistant
 
-**IssueLens** finds related closed GitHub issues from a bug description or error message. When a matching discussion contains enough evidence, it shows an exact excerpt and links to the original comment.
+**Paste a bug description or error message. IssueLens finds the related closed GitHub issues — and shows the exact comment that solved it, with a link to the original discussion.**
+
+No more scrolling through hundreds of closed issues hoping someone hit your bug before. When a matching discussion contains enough evidence, IssueLens quotes the relevant excerpt and cites it. When it doesn't, it says so instead of guessing.
+
+![IssueLens results with a quoted GitHub comment and links to related issues](preview.png)
 
 ![Platform macOS](https://img.shields.io/badge/platform-macOS-black?style=flat)
 ![Platform Windows](https://img.shields.io/badge/platform-Windows-0078D4?style=flat)
 ![Platform Linux](https://img.shields.io/badge/platform-Linux-555555?style=flat)
 ![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20to%203.13-0078D4?style=flat)
+![License MIT](https://img.shields.io/badge/license-MIT-green?style=flat)
+
+## Why IssueLens
+
+- **Evidence, not guesses** — every recommendation quotes an exact excerpt and links to the original GitHub comment.
+- **Abstains when unsure** — if no discussion has enough evidence, it tells you instead of inventing a fix.
+- **Five retrieval methods** — TF-IDF, BM25, dense LSA, hybrid search, and hybrid reranking; compare rankings side by side.
+- **Any public repository** — collect closed issues from any `owner/repository` and search them locally.
+- **Runs fully local** — the built-in demo needs no GitHub API credentials and no API keys.
+
+## Quick start
+
+```bash
+git clone https://github.com/durgaprasad-mr/github-issue-resolution-assistant.git
+cd github-issue-resolution-assistant
+```
 
 ## Run IssueLens
 
@@ -40,8 +60,6 @@ If the browser says the connection was refused, check whether the server started
 
 Expand a result to see its matched terms and GitHub issue link. Change the retrieval method and run the query again to compare rankings.
 
-![IssueLens results with a quoted GitHub comment and links to related issues](preview.png)
-
 ## Search a different repository
 
 This example downloads up to 15 closed issues from Flask. Use the command for your platform from the app folder.
@@ -69,3 +87,11 @@ The dense mode uses local LSA by default. To try MiniLM, install `sentence-trans
 ## Evaluate
 
 Run `evaluate.py` with the virtual environment’s Python to reproduce the eight curated demo queries in [demo_results.txt](demo_results.txt). For independent evaluation, run `evaluate.py corpus.json queries.json` with a JSON array of cases. Each case has `q` (query), `target` (relevant issue number), `date` (ISO UTC cutoff), and `answer` (whether a proposed resolution is supported). Include at least three eligible earlier issues per case. The demo metrics measure ranking and answer-or-abstain behavior on a small curated snapshot.
+
+## Contributing
+
+Issues and pull requests are welcome — especially new retrieval methods, evaluation cases, and support for collecting from more sources. If IssueLens saved you a long scroll through closed issues, a star helps other developers find it.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
