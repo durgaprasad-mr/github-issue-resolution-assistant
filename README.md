@@ -113,7 +113,7 @@ Replace `pallets/flask` with the public `owner/repository` you want to search. Y
 
 ## How it works
 
-![How IssueLens works: normalize, expand, retrieve, rerank, evidence](how-it-works.png)
+![How IssueLens works: normalize, expand, retrieve, rerank, evidence](how-it-works.gif)
 
 In **live mode** the issues and comments are fetched from GitHub's Search API at query time (cached for 60 seconds). In **local mode** they come from `corpus.json` collected earlier, and the server reloads that file automatically whenever it changes — no restart needed.
 
