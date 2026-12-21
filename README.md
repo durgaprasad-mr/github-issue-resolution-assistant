@@ -113,27 +113,7 @@ Replace `pallets/flask` with the public `owner/repository` you want to search. Y
 
 ## How it works
 
-```text
-Your bug / error / stack trace
-        │
-        ▼
-Normalize ── strip paths, line numbers, addresses; keep exception names,
-        │    error codes (401/403/413/429…) and dotted identifiers
-        ▼
-Expand ───── add synonyms for common failure modes (upload limits,
-        │    timeouts, auth, OOM, CORS, rate limits, SSL, locks…)
-        ▼
-Retrieve ─── BM25 + TF-IDF + dense (LSA or MiniLM) search over closed
-        │    issues, fused with reciprocal-rank fusion
-        ▼
-Rerank ───── title, label and error-code boosts on the top candidates
-        │
-        ▼
-Evidence ─── look for a clear fix/workaround comment; quote it exactly
-        │    and link to the original, or abstain if evidence is weak
-        ▼
-Answer ───── ranked discussions + confidence score + cited excerpt
-```
+![How IssueLens works: normalize, expand, retrieve, rerank, evidence](how-it-works.png)
 
 In **live mode** the issues and comments are fetched from GitHub's Search API at query time (cached for 60 seconds). In **local mode** they come from `corpus.json` collected earlier, and the server reloads that file automatically whenever it changes — no restart needed.
 
