@@ -7,6 +7,7 @@ Results are cached briefly so repeated searches do not burn API quota.
 """
 
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -15,7 +16,9 @@ from github_api import GitHubClient
 
 REPO_RE = re.compile(r"^[\w-]+/[\w.-]+$")
 _cache = {}
+_cache_lock = threading.Lock()
 CACHE_TTL = 60  # seconds
+CACHE_MAX = 128
 
 
 def _keywords(query, limit=8):
@@ -47,9 +50,12 @@ def _row(repo, item, comments):
 def live_search(repo, query, mode, client=None, limit=20):
     if not REPO_RE.fullmatch(repo or ""):
         raise ValueError("Use owner/repository")
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("query must be a non-empty string")
     key = (repo.lower(), query.strip().lower(), mode)
     now = time.time()
-    hit = _cache.get(key)
+    with _cache_lock:
+        hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_TTL:
         return {**hit[1], "cached": True}
 
@@ -93,5 +99,8 @@ def live_search(repo, query, mode, client=None, limit=20):
         rate_remaining=client.rate_remaining,
         cached=False,
     )
-    _cache[key] = (now, result)
+    with _cache_lock:
+        if len(_cache) >= CACHE_MAX:
+            _cache.pop(next(iter(_cache)))  # evict oldest insertion
+        _cache[key] = (now, result)
     return result

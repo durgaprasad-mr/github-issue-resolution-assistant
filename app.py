@@ -63,15 +63,22 @@ def info():
 
 
 def _payload():
-    d = request.json
+    d = request.get_json(silent=True)
     if (
         not isinstance(d, dict)
         or not isinstance(d.get("q"), str)
         or not 2 <= len(d["q"].strip()) <= 6000
         or d.get("mode") not in MODES
     ):
-        abort(400)
+        abort(400, description="Expected JSON with q (2-6000 chars) and a valid mode")
     return d
+
+
+@app.errorhandler(400)
+@app.errorhandler(404)
+@app.errorhandler(413)
+def json_error(error):
+    return jsonify(error=error.description or error.name), error.code
 
 
 @app.post("/search")
@@ -86,7 +93,7 @@ def live():
     d = _payload()
     repo = d.get("repo", "")
     if not isinstance(repo, str):
-        abort(400)
+        abort(400, description="repo must be an owner/repository string")
     try:
         return jsonify(live_search(repo.strip(), d["q"], d["mode"]))
     except ValueError as e:

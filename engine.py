@@ -1,11 +1,30 @@
-import json, os, re
-from pathlib import Path
+"""Hybrid retrieval over closed GitHub issues, with cited evidence.
+
+Ranking combines BM25, TF-IDF cosine and dense LSA (or MiniLM when enabled)
+through reciprocal-rank fusion, then reranks the top candidates with
+field-weighted signals: title/label overlap, exact error-code match, and
+identifier matches. Text is normalised first so stack-trace noise (paths,
+line numbers, addresses) does not drown the signal, and identifiers are
+split (MAX_CONTENT_LENGTH -> max content length, streamWithContext ->
+stream with context) so natural-language queries match code names.
+
+A result is only "supported" when the top match is strong, clearly ahead of
+the runner-up, and a resolution comment can be quoted verbatim. Otherwise
+the caller should present the matches as leads, not as an answer.
+"""
+
+import json
+import os
+import re
+from collections import Counter
 from functools import lru_cache
+from pathlib import Path
+
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
-from sklearn.decomposition import TruncatedSVD
-from sklearn.preprocessing import normalize
 from rank_bm25 import BM25Okapi
+from sklearn.decomposition import TruncatedSVD
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
+from sklearn.preprocessing import normalize
 
 ROOT = Path(__file__).parent
 MODES = ["Reranked hybrid", "Hybrid", "Dense", "BM25", "TF-IDF"]
@@ -27,6 +46,17 @@ SEARCH_CONCEPTS = (
     (r"\b(?:rate limit|too many requests|429)\b", "rate limit throttle quota"),
     (r"\b(?:deprecat\w*|removed in|will be removed)\b", "deprecated removed upgrade"),
 )
+_CODE_RE = re.compile(r"\b[1-5]\d\d\b")
+_IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[_-][A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+")
+
+
+def split_identifier(word):
+    """MAX_CONTENT_LENGTH -> [max, content, length]; streamWithContext -> parts."""
+    parts = re.split(r"[_-]+", word)
+    out = []
+    for part in parts:
+        out.extend(re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+", part))
+    return [p.lower() for p in out if len(p) > 1]
 
 
 def normalize_text(text):
@@ -34,15 +64,20 @@ def normalize_text(text):
 
     File paths, line numbers, memory addresses and timestamps differ between
     two reports of the same bug; exception names, error codes and dotted
-    identifiers are what actually match.
+    identifiers are what actually match. Identifiers also contribute their
+    split parts so "max content length" matches MAX_CONTENT_LENGTH.
     """
     text = re.sub(r"0x[0-9a-fA-F]+", " ", text)
     text = re.sub(r"(?:[A-Za-z]:)?(?:[\w.-]+/)+[\w.-]+", " ", text)
     text = re.sub(r"\bline \d+\b", " ", text, flags=re.I)
     text = re.sub(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?\b", " ", text)
-    dotted = re.findall(r"\b[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)+\b", text)
-    extra = " ".join(d.replace(".", " ") for d in dotted)
-    return f"{text} {extra}".strip()
+    extra = []
+    for dotted in re.findall(r"\b[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)+\b", text):
+        extra.extend(dotted.replace(".", " ").split())
+        extra.extend(split_identifier(dotted.replace(".", "_")))
+    for ident in _IDENT_RE.findall(text):
+        extra.extend(split_identifier(ident))
+    return " ".join([text, *extra]).strip()
 
 
 def load():
@@ -52,12 +87,28 @@ def load():
     )
 
 
+def _stem(word):
+    """Very light suffix stripping; applied identically to docs and queries."""
+    if len(word) > 5 and word.endswith("ing"):
+        return word[:-3]
+    if len(word) > 4 and word.endswith("ed"):
+        return word[:-2]
+    if len(word) > 4 and word.endswith("es"):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
 def tokens(text):
-    return [
-        w
-        for w in re.findall(r"[a-z0-9_]+", text.lower())
-        if len(w) > 1 and w not in ENGLISH_STOP_WORDS
-    ]
+    words = []
+    for word in re.findall(r"[a-z0-9_]+", text.lower()):
+        if len(word) <= 1 or word in ENGLISH_STOP_WORDS:
+            continue
+        words.append(_stem(word))
+        if "_" in word:
+            words.extend(_stem(p) for p in word.split("_") if len(p) > 1)
+    return words
 
 
 def search_text(text):
@@ -76,111 +127,188 @@ def encoder():
     return SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
-def evidence(row, cutoff):
-    for c in reversed(row["comments"]):
-        if c["date"] >= cutoff:
+_NEGATION = re.compile(
+    r"(?i)\b(not fixed|never fixed|isn'?t fixed|still fails|did not|doesn'?t work|"
+    r"maybe|might|could|not resolved|unfixed|no workaround)\b"
+)
+# (pattern, strength) — explicit resolution statements beat vague ones.
+_EVIDENCE_PATTERNS = (
+    (re.compile(r"(?i)\b(fixed (in|by|on)|resolved (in|by)|the fix is|solved (by|this)|workaround is)\b"), 3),
+    (re.compile(r"(?i)\b(need to configure|you (?:need|have) to|set .{1,40} to|use .{1,40} instead|downgrad\w+ to|upgrad\w+ to .{1,30} (?:fixed|worked|works))\b"), 2),
+    (re.compile(r"(?i)\b(workaround|it works fine|works (?:fine|now|for me)|that fixed|this fixed)\b"), 1),
+)
+
+
+def evidence(row, cutoff, query_words=()):
+    """Best verbatim resolution sentence from comments before the cutoff.
+
+    Candidates are scored by pattern strength plus query-term overlap, so a
+    comment about the user's actual error beats a later generic remark.
+    Negated or speculative sentences are never quoted as a fix.
+    """
+    best, best_score = None, 0
+    for c in row.get("comments", []):
+        if c.get("date", "") >= cutoff:
             continue
-        for sentence in c["text"].splitlines():
-            if (
-                not 16 <= len(sentence) <= 420
-                or sentence.startswith(">")
-                or "?" in sentence
-            ):
+        for sentence in c.get("text", "").splitlines():
+            sentence = sentence.strip()
+            if not 16 <= len(sentence) <= 420 or sentence.startswith((">", "```", "#")):
                 continue
-            if re.search(
-                r"(?i)\b(not fixed|never fixed|isn.t fixed|still fails|did not|doesn.t work|maybe|might|could|not resolved|unfixed)\b",
-                sentence,
-            ):
+            if "?" in sentence or _NEGATION.search(sentence):
                 continue
-            if re.search(
-                r"(?i)\b(fixed (in|by|on)|resolved (in|by)|workaround|need to configure|the fix is|it works fine|upgrading to .+ worked|solved (by|this))\b",
-                sentence,
-            ):
+            strength = max(
+                (s for pattern, s in _EVIDENCE_PATTERNS if pattern.search(sentence)),
+                default=0,
+            )
+            if not strength:
+                continue
+            overlap = len(set(tokens(sentence)) & set(query_words))
+            score = strength * 10 + min(overlap, 5)
+            if score > best_score:
                 assert sentence in c["text"]
-                return dict(quote=sentence, comment=int(c["id"]))
+                best = dict(quote=sentence, comment=int(c["id"]))
+                best_score = score
+    return best
+
+
+def _clean(item):
+    return dict(
+        repo=str(item.get("repo", "unknown/unknown")),
+        number=int(item.get("number", 0)),
+        title=str(item.get("title") or ""),
+        body=str(item.get("body") or ""),
+        labels=[str(x) for x in item.get("labels", [])],
+        comments=item.get("comments", []) or [],
+        closed=item.get("closed") or "",
+        updated=item.get("updated") or "",
+        state=item.get("state", "closed"),
+    )
 
 
 class Index:
-    def __init__(self, items):
-        self.items = items
-        raw_texts = [
-            " ".join([item["title"], item["body"], *item.get("labels", [])])
-            for item in items
-        ]
-        texts = [search_text(text) for text in raw_texts]
+    """Field-weighted hybrid index. Title counts most, then labels, body,
+    and resolution comments (only those before `cutoff`, so temporal
+    evaluation cannot leak the answer from a later comment)."""
+
+    def __init__(self, items, cutoff="9999"):
+        if not isinstance(items, list):
+            raise ValueError("corpus must be a list of issues")
+        self.items = [_clean(item) for item in items]
+        texts = []
+        for item in self.items:
+            comments = " ".join(
+                str(c.get("text", ""))[:2000]
+                for c in item["comments"]
+                if c.get("date", "") < cutoff
+            )
+            weighted = " ".join(
+                [item["title"]] * 3
+                + item["labels"] * 2
+                + [item["body"], comments[:6000]]
+            )
+            texts.append(search_text(weighted))
         self.words = [tokens(t) for t in texts]
+        self.word_sets = [set(w) for w in self.words]
+        self.title_sets = [set(tokens(i["title"])) for i in self.items]
+        self.label_sets = [set(tokens(" ".join(i["labels"]))) for i in self.items]
+        self.code_sets = [
+            set(_CODE_RE.findall(i["title"] + " " + i["body"])) for i in self.items
+        ]
+        self.neural = os.getenv("MINILM") == "1" and bool(self.items)
+        self.name = "MiniLM" if self.neural else "Local LSA"
+        self.bm = self.tf = self.X = self.D = self.svd = None
+        if not self.items or not any(self.words):
+            return
         self.bm = BM25Okapi(self.words)
         self.tf = TfidfVectorizer(
-            sublinear_tf=True, ngram_range=(1, 2), stop_words="english"
+            sublinear_tf=True, ngram_range=(1, 2), stop_words="english",
+            token_pattern=r"[a-z0-9_]+",
         )
-        self.X = self.tf.fit_transform(texts)
-        self.neural = os.getenv("MINILM") == "1"
+        try:
+            self.X = self.tf.fit_transform(texts)
+        except ValueError:  # empty vocabulary after stop-word removal
+            self.tf = None
+            return
         if self.neural:
-            self.name = "MiniLM"
-            self.D = encoder().encode(raw_texts, normalize_embeddings=True)
-        else:
-            self.name = "Local LSA"
+            raw = [f"{i['title']}. {i['body']}" for i in self.items]
+            self.D = encoder().encode(raw, normalize_embeddings=True)
+        elif min(len(self.items), self.X.shape[1]) > 2:
             self.svd = TruncatedSVD(
-                n_components=max(1, min(100, len(items) - 1, self.X.shape[1] - 1)),
+                n_components=max(1, min(100, len(self.items) - 1, self.X.shape[1] - 1)),
                 random_state=42,
             )
             self.D = normalize(self.svd.fit_transform(self.X))
+        else:
+            # Too small for SVD: dense score falls back to TF-IDF cosine.
+            self.D = normalize(self.X).toarray()
 
-    def search(self, q, mode=MODES[0], cutoff="9999"):
+    def search(self, q, mode=MODES[0], cutoff="9999", limit=5):
+        if not isinstance(q, str) or not q.strip():
+            raise ValueError("query must be a non-empty string")
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}")
+        if not self.items or self.tf is None:
+            return dict(matches=[], supported=False, confidence=0.0)
         expanded = search_text(q)
-        words = set(tokens(expanded))
+        query_tokens = tokens(expanded)
+        words = set(query_tokens)
         vector = self.tf.transform([expanded])
         tf = (self.X @ vector.T).toarray().ravel()
-        dense = (
-            self.D
-            @ (
-                encoder().encode([q], normalize_embeddings=True)
-                if self.neural
-                else normalize(self.svd.transform(vector))
-            )[0]
-        )
-        bm = self.bm.get_scores(sorted(words)).clip(0)
-        bm /= max(bm.max(), 1e-8)
-        def rrf(*rankings, k=None):
-            k = k or max(5, min(60, len(self.items) // 10))
+        if self.neural:
+            dense_vec = encoder().encode([q], normalize_embeddings=True)[0]
+        elif self.svd is not None:
+            dense_vec = normalize(self.svd.transform(vector))[0]
+        else:
+            dense_vec = normalize(vector).toarray()[0]
+        dense = np.asarray(self.D @ dense_vec).ravel()
+        # Preserve query term frequency (capped) instead of a sorted set:
+        # a term the user repeats is a term that matters.
+        capped = [w for w, n in Counter(query_tokens).items() for _ in range(min(n, 3))]
+        bm = self.bm.get_scores(capped).clip(0) if capped else np.zeros(len(self.items))
+        bm = bm / max(bm.max(), 1e-8)
+
+        def rrf(*rankings):
+            k = max(5, min(60, len(self.items) // 10))
             fused = np.zeros(len(self.items))
             for scores_ in rankings:
-                order = np.argsort(-scores_)
+                order = np.argsort(-scores_, kind="stable")
                 ranks = np.empty(len(order))
                 ranks[order] = np.arange(1, len(order) + 1)
                 fused += 1.0 / (k + ranks)
             return fused / max(fused.max(), 1e-8)
 
         scores = {
-            "TF-IDF": tf,
-            "BM25": bm,
-            "Dense": dense,
-            "Hybrid": rrf(bm, dense, tf),
+            "TF-IDF": tf, "BM25": bm, "Dense": dense, "Hybrid": rrf(bm, dense, tf),
         }
-        weight = scores.get(mode, scores["Hybrid"]).copy()
-        candidates = np.argsort(-weight)[:20]
+        weight = scores.get(mode, scores["Hybrid"]).astype(float).copy()
+        candidates = list(np.argsort(-weight, kind="stable")[:20])
         if mode == MODES[0]:
-            codes = set(re.findall(r"\b\d{3}\b", q))
+            codes = set(_CODE_RE.findall(q))
             for i in candidates:
-                item = self.items[i]
-                title = set(tokens(item["title"]))
-                labels = set(tokens(" ".join(item.get("labels", []))))
-                body_codes = set(re.findall(r"\b\d{3}\b", item["title"] + item["body"]))
+                overlap_ratio = len(self.word_sets[i] & words) / max(1, len(words))
+                code_bonus = 0.08 if codes & self.code_sets[i] else 0.0
+                code_penalty = 0.06 if codes and self.code_sets[i] and not codes & self.code_sets[i] else 0.0
                 weight[i] = (
-                    0.55 * weight[i]
-                    + 0.25 * tf[i]
-                    + 0.2 * len(title & words) / max(1, len(words))
-                    + 0.05 * len(labels & words) / max(1, len(words))
-                    + (0.08 if codes & body_codes else 0.0)
+                    0.45 * weight[i]
+                    + 0.25 * float(tf[i])
+                    + 0.15 * len(self.title_sets[i] & words) / max(1, len(words))
+                    + 0.10 * overlap_ratio
+                    + 0.05 * len(self.label_sets[i] & words) / max(1, len(words))
+                    + code_bonus - code_penalty
                 )
         matches = []
-        for i in sorted(candidates, key=lambda i: -weight[i]):
-            if weight[i] < 0.025:
+        for i in sorted(candidates, key=lambda i: (-weight[i], self.items[i]["number"])):
+            overlap = sorted(words & self.word_sets[i])
+            # Relevance gate: RRF normalises the best candidate to ~1 even
+            # when nothing matches, so require real term overlap or a
+            # genuinely high TF-IDF cosine before showing a result.
+            if not overlap and tf[i] < 0.08:
+                continue
+            if weight[i] < 0.03:
                 continue
             row = self.items[i]
-            url = f"https://github.com/{row['repo']}/issues/{int(row['number'])}"
-            overlap = sorted(words.intersection(self.words[i]))
-            proof = evidence(row, cutoff)
+            url = f"https://github.com/{row['repo']}/issues/{row['number']}"
+            proof = evidence(row, cutoff, words)
             if proof:
                 proof["url"] = url + "#issuecomment-" + str(proof["comment"])
             matches.append(
@@ -191,12 +319,12 @@ class Index:
                     score=round(float(weight[i]), 3),
                     words=overlap,
                     proof=proof,
-                    closed=(row.get("closed") or row.get("updated") or "")[:10],
-                    state=row.get("state", "closed"),
+                    closed=(row["closed"] or row["updated"] or "")[:10],
+                    state=row["state"],
                     excerpt=row["body"][:320],
                 )
             )
-            if len(matches) == 5:
+            if len(matches) == limit:
                 break
         best = matches[0] if matches else None
         supported = bool(
@@ -210,13 +338,17 @@ class Index:
         confidence = 0.0
         if best:
             margin = best["score"] - (matches[1]["score"] if len(matches) > 1 else 0.0)
+            overlap_ratio = len(best["words"]) / max(1, len(words))
             confidence = round(
                 min(
                     1.0,
-                    0.5 * min(best["score"], 1.0)
-                    + 0.3 * min(margin * 4, 1.0)
-                    + (0.2 if best["proof"] else 0.0),
+                    0.45 * min(best["score"], 1.0)
+                    + 0.25 * overlap_ratio
+                    + 0.2 * min(margin * 4, 1.0)
+                    + (0.1 if best["proof"] else 0.0),
                 ),
                 3,
             )
+            if not best["words"]:
+                confidence = min(confidence, 0.2)
         return dict(matches=matches, supported=supported, confidence=confidence)

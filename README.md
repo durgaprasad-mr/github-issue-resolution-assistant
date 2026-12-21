@@ -117,13 +117,41 @@ Replace `pallets/flask` with the public `owner/repository` you want to search. Y
 
 In **live mode** the issues and comments are fetched from GitHub's Search API at query time (cached for 60 seconds). In **local mode** they come from `corpus.json` collected earlier, and the server reloads that file automatically whenever it changes — no restart needed.
 
-IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search (reciprocal-rank fusion of BM25, TF-IDF and dense scores), and hybrid reranking with title, label and error-code boosts. Queries are normalized (stack-trace noise stripped) and expanded for common failure modes: upload limits, timeouts, disconnects, auth/permission errors, OOM, CORS, rate limits, import errors, SSL and database locks. Every search returns a calibrated confidence score alongside the ranking. A recommendation requires a strong match and an eligible excerpt from the discussion. Check the cited comment and version details before applying a suggestion.
+IssueLens offers TF-IDF, BM25, dense LSA retrieval, hybrid search (reciprocal-rank fusion of BM25, TF-IDF and dense scores), and hybrid reranking with title, label and error-code boosts. Indexing is field-weighted (title > labels > body > resolution comments), and identifiers are split so a natural-language query like "max content length" matches `MAX_CONTENT_LENGTH` and "stream with context" matches `stream_with_context`. Queries are normalized (stack-trace noise stripped) and expanded for common failure modes: upload limits, timeouts, disconnects, auth/permission errors, OOM, CORS, rate limits, import errors, SSL and database locks. A relevance gate drops candidates with no real term overlap, so an unrelated query returns few or no matches instead of a confident-looking ranking of irrelevant issues. Evidence quotes are scored by resolution-pattern strength plus query-term overlap, and negated or speculative comments ("still fails", "maybe") are never quoted as a fix. A recommendation requires a strong match, a clear margin over the runner-up, and an eligible excerpt from the discussion. The confidence value is a heuristic score, not a calibrated probability. Check the cited comment and version details before applying a suggestion.
 
 The dense mode uses local LSA by default. To try MiniLM, install `sentence-transformers` into the same virtual environment and set `MINILM=1` before starting the server. The optional model downloads on first use.
 
 ## Evaluate
 
-Run `evaluate.py` with the virtual environment’s Python to reproduce the eight curated demo queries in [demo_results.txt](demo_results.txt). For independent evaluation, run `evaluate.py corpus.json queries.json` with a JSON array of cases. Each case has `q` (query), `target` (relevant issue number), `date` (ISO UTC cutoff), and `answer` (whether a proposed resolution is supported). Include at least three eligible earlier issues per case. The demo metrics measure ranking and answer-or-abstain behavior on a small curated snapshot.
+```bash
+.venv/bin/python evaluate.py    # curated paraphrase + abstention cases
+.venv/bin/python benchmark.py   # 300-issue synthetic scale benchmark
+```
+
+Curated cases (23 queries over the 8 bundled Flask issues, including identifier-split queries, comment-only terms, and 4 unrelated queries that must abstain), measured locally:
+
+| method | R@1 | R@5 | MRR@5 | answer/abstain accuracy | citation hits/answers | median latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reranked hybrid | 1.000 | 1.000 | 1.000 | 1.000 | 11/11 | ~1.4 ms |
+| Hybrid / Dense / BM25 / TF-IDF | 1.000 | 1.000 | 1.000 | 1.000 | 11/11 | ~1.2 ms |
+
+Scale benchmark (300 synthetic look-alike issues across 20 topics, 60 paraphrased queries): every method reaches R@1 1.000 with median query latency under 2 ms and index build around 0.5 s. Before identifier splitting and field-weighted comment indexing, the same benchmark scored R@1 0.917 — the misses were exactly the identifier-split queries. Full output is in [demo_results.txt](demo_results.txt).
+
+For independent evaluation, run `evaluate.py corpus.json queries.json` with a JSON array of cases (`q`, `target` issue number or `null` for "should abstain", `date` cutoff, `answer`). Issues and comments at or after the cutoff are excluded from the index, so a later resolution comment cannot leak into the ranking.
+
+## Tests
+
+```bash
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest tests -q   # 16 tests
+```
+
+## Limitations
+
+- The bundled metrics are a small curated snapshot plus a synthetic benchmark. They prove ranking behaviour on those cases, not accuracy on arbitrary repositories; bring your own labelled queries for that.
+- Live search ranks only the issues GitHub's Search API returns first (20 by default), so a relevant issue outside that candidate set cannot be found. A collected local corpus avoids that limit.
+- Evidence extraction is pattern-based: a fix phrased unusually will be missed (the issue still ranks, but IssueLens abstains from recommending it), and a quoted comment can be wrong for your version — always open the linked discussion.
+- Dense mode is local LSA by default, which is weaker than a neural embedder on true paraphrases with no shared vocabulary. MiniLM is available optionally (above).
 
 ## Contributing
 

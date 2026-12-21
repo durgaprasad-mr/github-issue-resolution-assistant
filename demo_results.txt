@@ -1,6 +1,14 @@
-method | R@1 | R@5 | MRR@5 | nDCG@5 | answer/abstain accuracy | expected issue citation hits / answers
-Reranked hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 5/5
-Hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 5/5
-Dense | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 5/5
-BM25 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 5/5
-TF-IDF | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 5/5
+corpus=8 issues queries=23
+method | R@1 | R@5 | MRR@5 | nDCG@5 | answer/abstain accuracy | citation hits/answers | median_ms
+Reranked hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 11/11 | 1.4
+Hybrid | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 11/11 | 1.28
+Dense | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 11/11 | 1.19
+BM25 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 11/11 | 1.16
+TF-IDF | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 11/11 | 1.15
+corpus=300 issues queries=60 index_build=501ms
+method | R@1 | R@5 | MRR@5 | median_ms | p95_ms
+Reranked hybrid | 1.000 | 1.000 | 1.000 | 1.89 | 3.15
+Hybrid | 1.000 | 1.000 | 1.000 | 1.73 | 1.91
+Dense | 1.000 | 1.000 | 1.000 | 1.80 | 2.51
+BM25 | 1.000 | 1.000 | 1.000 | 1.77 | 2.14
+TF-IDF | 1.000 | 1.000 | 1.000 | 1.79 | 2.10

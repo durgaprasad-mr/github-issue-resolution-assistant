@@ -35,23 +35,35 @@ class GitHubClient:
         url = path if path.startswith("http") else f"{API}/{path.lstrip('/')}"
         last = None
         for attempt in range(5):
-            r = self.session.get(
-                url, params=params or None, headers=self.headers(), timeout=self.timeout
-            )
+            try:
+                r = self.session.get(
+                    url, params=params or None, headers=self.headers(),
+                    timeout=self.timeout,
+                )
+            except requests.RequestException as exc:
+                if attempt < 4:
+                    time.sleep(2**attempt)
+                    continue
+                raise GitHubError(f"Could not reach GitHub API: {exc}") from exc
             self.rate_remaining = r.headers.get("X-RateLimit-Remaining")
             self.rate_reset = r.headers.get("X-RateLimit-Reset")
             if r.status_code == 200:
-                return r.json()
+                try:
+                    return r.json()
+                except ValueError as exc:
+                    raise GitHubError("GitHub API returned invalid JSON") from exc
             last = r
             if r.status_code in (403, 429):
-                retry_after = r.headers.get("Retry-After")
-                if retry_after and attempt < 4:
+                retry_after = r.headers.get("Retry-After", "")
+                if retry_after.isdigit() and attempt < 4:
                     time.sleep(min(int(retry_after), 60))
                     continue
                 raise GitHubError(
                     "GitHub API rate limit reached. Set GITHUB_TOKEN for a "
                     "higher quota, or retry after the reset time."
                 )
+            if r.status_code == 404:
+                raise GitHubError(f"GitHub resource not found: {url}")
             if r.status_code in (502, 503, 504) and attempt < 4:
                 time.sleep(2**attempt)
                 continue
