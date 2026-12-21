@@ -2,10 +2,10 @@
 
 **Paste a bug description or error message. IssueLens finds the related closed GitHub issues — and shows the exact comment that solved it, with a link to the original discussion.**
 
-![Platform macOS](https://img.shields.io/badge/platform-macOS-black?style=flat)
-![Platform Windows](https://img.shields.io/badge/platform-Windows-0078D4?style=flat)
-![Platform Linux](https://img.shields.io/badge/platform-Linux-555555?style=flat)
-![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20to%203.13-0078D4?style=flat)
+![GitHub live search](https://img.shields.io/badge/GitHub-live%20search-black?style=flat)
+![BM25 + TF-IDF ranking](https://img.shields.io/badge/BM25%20%2B%20TF--IDF-ranking-2f6f5e?style=flat)
+![RAG evidence](https://img.shields.io/badge/RAG-evidence-444444?style=flat)
+![Python 3.11-3.13](https://img.shields.io/badge/python-3.11--3.13-0078D4?style=flat)
 ![License MIT](https://img.shields.io/badge/license-MIT-green?style=flat)
 
 ## What is this project, in simple words?
