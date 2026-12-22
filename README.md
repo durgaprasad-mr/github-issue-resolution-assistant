@@ -34,6 +34,23 @@ Scale benchmark (`benchmark.py`, 300 synthetic look-alike issues across 20 topic
 
 These are a small curated snapshot plus a synthetic benchmark. They show the ranking behaves on those cases, not accuracy on arbitrary repositories — bring your own labelled queries for that (see [Evaluate](#evaluate)).
 
+## Why I built this
+
+IssueLens is my final-year individual project (synopsis due 7 January 2027): a GitHub issue
+resolution assistant using retrieval-augmented generation.
+
+The hardest part was not finding similar issues, it was knowing when *not* to answer. A
+confident wrong fix is worse than no fix, so a recommendation needs a strong match, a clear
+margin over the runner-up, and a comment that actually reads like a resolution — otherwise
+IssueLens abstains. The tradeoff: it will sometimes stay silent on a fix a human would have
+spotted, because the comment was phrased unusually.
+
+One result I can point to: on the 300-issue scale benchmark, R@1 went from 0.917 to 1.000
+after I added identifier splitting and field-weighted comment indexing — the misses were
+exactly the queries like "max content length" that needed to match `MAX_CONTENT_LENGTH`.
+The 85%/95% figures in my synopsis are research targets, not measured results; the measured
+numbers are in the Results section above.
+
 ## Quick start
 
 Needs **Python 3.12** (3.11–3.13 supported). The built-in demo runs fully local: no GitHub credentials, no API keys.
