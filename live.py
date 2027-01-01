@@ -22,7 +22,8 @@ CACHE_MAX = 128
 
 
 def _keywords(query, limit=8):
-    words = [w for w in tokens(query) if len(w) > 2]
+    # Dedupe: repeating a term in a GitHub search query only narrows it.
+    words = list(dict.fromkeys(w for w in tokens(query) if len(w) > 2))
     return " ".join(words[:limit])
 
 
@@ -52,7 +53,7 @@ def live_search(repo, query, mode, client=None, limit=20):
         raise ValueError("Use owner/repository")
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query must be a non-empty string")
-    key = (repo.lower(), query.strip().lower(), mode)
+    key = (repo.lower(), query.strip().lower(), mode, limit)
     now = time.time()
     with _cache_lock:
         hit = _cache.get(key)
@@ -85,9 +86,13 @@ def live_search(repo, query, mode, client=None, limit=20):
     for item in items:
         comments = []
         if item.get("comments"):
-            comments = client.get(
-                f"repos/{repo}/issues/{item['number']}/comments", per_page=100
-            )
+            # Resolution comments are usually last, so page through all
+            # comments (capped) instead of only the first 100.
+            path = f"repos/{repo}/issues/{item['number']}/comments"
+            if hasattr(client, "paginate"):
+                comments = list(client.paginate(path, max_pages=3))[:300]
+            else:
+                comments = client.get(path, per_page=100)
         rows.append(_row(repo, item, comments))
 
     result = Index(rows).search(query, mode)

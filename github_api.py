@@ -58,10 +58,14 @@ class GitHubClient:
                 if retry_after.isdigit() and attempt < 4:
                     time.sleep(min(int(retry_after), 60))
                     continue
-                raise GitHubError(
-                    "GitHub API rate limit reached. Set GITHUB_TOKEN for a "
-                    "higher quota, or retry after the reset time."
-                )
+                # A plain 403 (private repo, abuse block) is not a rate
+                # limit; only claim quota when GitHub says so.
+                if r.status_code == 429 or self.rate_remaining == "0":
+                    raise GitHubError(
+                        "GitHub API rate limit reached. Set GITHUB_TOKEN for a "
+                        "higher quota, or retry after the reset time."
+                    )
+                raise GitHubError(f"GitHub API forbidden (403) for {url}")
             if r.status_code == 404:
                 raise GitHubError(f"GitHub resource not found: {url}")
             if r.status_code in (502, 503, 504) and attempt < 4:
@@ -74,6 +78,8 @@ class GitHubClient:
         params.setdefault("per_page", 100)
         for page in range(1, max_pages + 1):
             batch = self.get(path, page=page, **params)
+            if not isinstance(batch, list):
+                raise GitHubError(f"GitHub API returned a non-list page for {path}")
             if not batch:
                 return
             yield from batch

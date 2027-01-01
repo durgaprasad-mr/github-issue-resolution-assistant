@@ -26,6 +26,8 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.preprocessing import normalize
 
+from insights import duplicate_clusters, query_intent, trust_report
+
 ROOT = Path(__file__).parent
 MODES = ["Reranked hybrid", "Hybrid", "Dense", "BM25", "TF-IDF"]
 SEARCH_CONCEPTS = (
@@ -150,24 +152,27 @@ def evidence(row, cutoff, query_words=()):
     for c in row.get("comments", []):
         if c.get("date", "") >= cutoff:
             continue
-        for sentence in c.get("text", "").splitlines():
-            sentence = sentence.strip()
-            if not 16 <= len(sentence) <= 420 or sentence.startswith((">", "```", "#")):
-                continue
-            if "?" in sentence or _NEGATION.search(sentence):
-                continue
-            strength = max(
-                (s for pattern, s in _EVIDENCE_PATTERNS if pattern.search(sentence)),
-                default=0,
-            )
-            if not strength:
-                continue
-            overlap = len(set(tokens(sentence)) & set(query_words))
-            score = strength * 10 + min(overlap, 5)
-            if score > best_score:
-                assert sentence in c["text"]
-                best = dict(quote=sentence, comment=int(c["id"]))
-                best_score = score
+        for line in c.get("text", "").splitlines():
+            # A fix buried in a long paragraph is still evidence: split
+            # lines into sentences instead of rejecting the whole line.
+            for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])", line.strip()):
+                sentence = sentence.strip()
+                if not 16 <= len(sentence) <= 420 or sentence.startswith((">", "```", "#")):
+                    continue
+                if "?" in sentence or _NEGATION.search(sentence):
+                    continue
+                strength = max(
+                    (s for pattern, s in _EVIDENCE_PATTERNS if pattern.search(sentence)),
+                    default=0,
+                )
+                if not strength:
+                    continue
+                overlap = len(set(tokens(sentence)) & set(query_words))
+                score = strength * 10 + min(overlap, 5)
+                if score > best_score:
+                    assert sentence in c["text"]
+                    best = dict(quote=sentence, comment=int(c["id"]))
+                    best_score = score
     return best
 
 
@@ -193,7 +198,15 @@ class Index:
     def __init__(self, items, cutoff="9999"):
         if not isinstance(items, list):
             raise ValueError("corpus must be a list of issues")
-        self.items = [_clean(item) for item in items]
+        seen, cleaned = set(), []
+        for item in items:
+            row = _clean(item)
+            key = (row["repo"], row["number"])
+            if key in seen:
+                continue  # duplicate corpus rows inflate consensus
+            seen.add(key)
+            cleaned.append(row)
+        self.items = cleaned
         texts = []
         for item in self.items:
             comments = " ".join(
@@ -209,6 +222,8 @@ class Index:
             texts.append(search_text(weighted))
         self.words = [tokens(t) for t in texts]
         self.word_sets = [set(w) for w in self.words]
+        self.clusters = duplicate_clusters(self.word_sets)
+        self.cluster_sizes = Counter(self.clusters)
         self.title_sets = [set(tokens(i["title"])) for i in self.items]
         self.label_sets = [set(tokens(" ".join(i["labels"]))) for i in self.items]
         self.code_sets = [
@@ -248,7 +263,7 @@ class Index:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if not self.items or self.tf is None:
-            return dict(matches=[], supported=False, confidence=0.0)
+            return dict(matches=[], supported=False, confidence=0.0, intent=query_intent(q))
         expanded = search_text(q)
         query_tokens = tokens(expanded)
         words = set(query_tokens)
@@ -311,6 +326,7 @@ class Index:
             proof = evidence(row, cutoff, words)
             if proof:
                 proof["url"] = url + "#issuecomment-" + str(proof["comment"])
+            trust = trust_report(row, proof, cutoff)
             matches.append(
                 dict(
                     id=f"{row['repo']}#{row['number']}",
@@ -322,6 +338,16 @@ class Index:
                     closed=(row["closed"] or row["updated"] or "")[:10],
                     state=row["state"],
                     excerpt=row["body"][:320],
+                    trust=trust,
+                    duplicate_cluster_size=self.cluster_sizes[self.clusters[i]],
+                    score_breakdown=dict(
+                        fused=round(float(scores["Hybrid"][i]), 3),
+                        tfidf=round(float(tf[i]), 3),
+                        bm25=round(float(bm[i]), 3),
+                        dense=round(float(dense[i]), 3),
+                        title_overlap=len(self.title_sets[i] & words),
+                        label_overlap=len(self.label_sets[i] & words),
+                    ),
                 )
             )
             if len(matches) == limit:
@@ -330,6 +356,7 @@ class Index:
         supported = bool(
             best
             and best["proof"]
+            and not best["trust"]["contested"]
             and len(best["words"]) >= 2
             and len(best["words"]) >= 0.25 * len(words)
             and best["score"] >= 0.28
@@ -351,4 +378,5 @@ class Index:
             )
             if not best["words"]:
                 confidence = min(confidence, 0.2)
-        return dict(matches=matches, supported=supported, confidence=confidence)
+        return dict(matches=matches, supported=supported, confidence=confidence,
+                    intent=query_intent(q))
