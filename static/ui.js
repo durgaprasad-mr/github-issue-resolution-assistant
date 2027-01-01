@@ -57,18 +57,29 @@ document.querySelector("form").onsubmit = async (e) => {
     });
     let data = await response.json();
     if (!response.ok) throw Error(data.error || "Search failed");
-    let { matches, supported, confidence, source } = data;
+    let { matches, supported, confidence, source, intent } = data;
     let top = matches[0],
       out = supported
         ? `<section><b>Suggested next step · ${esc(top.id)}</b><blockquote>“${esc(top.proof.quote)}”</blockquote><a target="_blank" rel="noopener" href="${esc(top.proof.url)}">Read the original comment ↗</a> <small> · Exact excerpt, not a verified fix</small></section>`
         : `<section class="weak"><b>Not enough evidence for a fix</b><p>${matches.length ? "The closest discussion lacks clear resolution evidence or a strong enough match." : "No close matches in this collection. Try including a specific error or function name."}</p></section>`;
+    const trustLine = (r) => {
+      if (!r.trust) return "";
+      const t = r.trust, bits = [`Trust: ${t.verdict}`];
+      if (t.supporting_comments) bits.push(`${t.supporting_comments} supporting comment(s)`);
+      if (t.contested) bits.push("later comments say it still fails");
+      if (t.fix_versions?.length) bits.push(`fix version ${t.fix_versions.join(", ")}`);
+      if (t.staleness && t.staleness !== "recent") bits.push(`${t.staleness} discussion`);
+      if (r.duplicate_cluster_size > 1) bits.push(`${r.duplicate_cluster_size} near-duplicate reports`);
+      return `<p><small>${esc(bits.join(" · "))}</small></p>`;
+    };
+    const intentBits = intent ? [...(intent.exceptions||[]), ...(intent.error_codes||[]).map(c=>`HTTP ${c}`), ...(intent.versions||[]).map(v=>`v${v}`)] : [];
     $("results").innerHTML =
       out +
-      `<h2>Related discussions <small> · ${mode}${source === "live" ? " · live from GitHub" : ""} · confidence ${Math.round((confidence || 0) * 100)}%</small></h2>` +
+      `<h2>Related discussions${intentBits.length ? ` <small> · detected ${esc(intentBits.join(", "))}</small>` : ""} <small> · ${mode}${source === "live" ? " · live from GitHub" : ""} · confidence ${Math.round((confidence || 0) * 100)}%</small></h2>` +
       matches
         .map(
           (r) =>
-            `<details><summary>${esc(r.title)}<small>${esc(r.id)} · Closed ${esc(r.closed)} · Score ${r.score.toFixed(3)}</small></summary><p>${esc(r.excerpt)}</p><small>Matched search terms: ${esc(r.words.join(", ") || "none")}</small><p><a href="${esc(r.url)}" target="_blank" rel="noopener">View issue ↗</a> ${r.proof ? ` · <a target="_blank" rel="noopener" href="${esc(r.proof.url)}">Possible resolution ↗</a>` : ""}</p></details>`,
+            `<details><summary>${esc(r.title)}<small>${esc(r.id)} · Closed ${esc(r.closed)} · Score ${r.score.toFixed(3)}</small></summary><p>${esc(r.excerpt)}</p>${trustLine(r)}<small>Matched search terms: ${esc(r.words.join(", ") || "none")}</small><p><a href="${esc(r.url)}" target="_blank" rel="noopener">View issue ↗</a> ${r.proof ? ` · <a target="_blank" rel="noopener" href="${esc(r.proof.url)}">Possible resolution ↗</a>` : ""}</p></details>`,
         )
         .join("");
   } catch {

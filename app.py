@@ -12,7 +12,7 @@ app = Flask(__name__)
 app.config.update(MAX_CONTENT_LENGTH=32768, TRUSTED_HOSTS=["localhost", "127.0.0.1"])
 
 _lock = threading.Lock()
-_state = {"index": None, "mtime": None, "loaded_at": None}
+_state = {"index": None, "mtime": None, "path": None, "loaded_at": None}
 
 
 def corpus_path():
@@ -25,9 +25,12 @@ def current_index():
     path = corpus_path()
     mtime = path.stat().st_mtime
     with _lock:
-        if _state["index"] is None or _state["mtime"] != mtime:
+        # Key on path too: corpus.json appearing with the same mtime as
+        # sample.json must still trigger a rebuild.
+        if _state["index"] is None or _state["mtime"] != mtime or _state["path"] != path:
             _state["index"] = Index(load())
             _state["mtime"] = mtime
+            _state["path"] = path
             _state["loaded_at"] = time.time()
         return _state["index"]
 

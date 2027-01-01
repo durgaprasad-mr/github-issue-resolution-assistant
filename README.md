@@ -118,12 +118,33 @@ Dense mode uses local LSA by default. To try MiniLM, install `sentence-transform
 
 For independent evaluation, run `evaluate.py corpus.json queries.json` with a JSON array of cases (`q`, `target` issue number or `null` for "should abstain", `date` cutoff, `answer`). Issues and comments at or after the cutoff are excluded from the index, so a later resolution comment cannot leak into the ranking.
 
-Tests (16):
+Tests (27):
 
 ```bash
 .venv/bin/python -m pip install pytest
 .venv/bin/python -m pytest tests -q
 ```
+
+## Resolution Trust Report
+
+Finding the closest discussion is only half the job; the other half is
+knowing whether its fix can be trusted. Every match now carries a trust
+report (`insights.py`, deterministic pattern matching, no model):
+
+- **Verdict** — `corroborated` (several independent comments describe a
+  resolution, none oppose), `single-source`, `contested`, or
+  `no-evidence`. A contested fix — someone reported the problem
+  persisting *after* the quoted comment — is never presented as a
+  supported recommendation.
+- **Fix versions** — releases the fix is tied to, extracted verbatim
+  ("fixed in 3.1.0", "upgrade to 2.4.1").
+- **Staleness** — discussion age banded recent / aging / stale, so an
+  old fix is labelled instead of silently trusted.
+- **Duplicate clusters** — near-identical reports are grouped, so five
+  copies of one issue do not look like five confirmations.
+- **Query intent + score breakdown** — exception names, HTTP codes and
+  versions detected in your paste, and the per-signal scores behind
+  each ranking, are shown instead of one opaque number.
 
 ## Known limits
 
